@@ -491,7 +491,142 @@ def test_wrong_number_of_positional_args_exits_2(tmp_path, count):
 
 
 def test_unknown_flag_exits_2(tmp_path):
-    """CLI: no flags other than -h/--help; an unknown flag is bad usage, exit 2."""
+    """CLI: no flags other than -h/--help and --min-count; an unknown flag is bad usage, exit 2."""
     src = make_input(tmp_path, f"{TS1},error,checkout-service,boom")
     result = run_cli("--verbose", src, tmp_path / "out.csv")
     assert result.returncode == 2
+
+
+MIXED_LINES = [
+    f"{TS1},warn,svc-a,a",
+    f"{TS1},error,svc-a,x",
+    f"{TS1},info,svc-b,m",
+    f"{TS1},error,svc-z,zz",
+    f"{TS1},error,svc-b,a",
+    f"{TS1},info,svc-b,m",
+    f"{TS1},error,svc-a,x",
+    f"{TS1},error,svc-a,a",
+    f"{TS1},info,svc-b,m",
+    f"{TS1},error,svc-b,a",
+    f"{TS1},error,svc-a,a",
+]
+
+
+def run_min(tmp_path, n, *lines):
+    """Write an input CSV from inline lines, run the CLI with --min-count n, return (result, output path)."""
+    src = make_input(tmp_path, *lines)
+    dst = str(tmp_path / "out.csv")
+    return run_cli("--min-count", n, src, dst), dst
+
+
+def test_default_output_equals_min_count_1_output(tmp_path):
+    """Default behaviour: with no flag, output is unchanged; --min-count 1 keeps every group
+    (every count is >= 1), so the two outputs must be byte-identical."""
+    src = make_input(tmp_path, *MIXED_LINES)
+    default_out = tmp_path / "default.csv"
+    min1_out = tmp_path / "min1.csv"
+    assert_ok(run_cli(src, default_out))
+    assert_ok(run_cli("--min-count", "1", src, min1_out))
+    assert default_out.read_bytes() == min1_out.read_bytes()
+    assert len(read_rows(default_out)) == 1 + 6  # all six groups present without the flag
+
+
+def test_min_count_keeps_groups_at_or_above_n_with_count_unchanged(tmp_path):
+    """Filter (--min-count): only groups with count >= N are written; a group whose count
+    equals N is kept; the count column keeps the group's real count (not re-numbered)."""
+    result, dst = run_min(
+        tmp_path,
+        "2",
+        f"{TS1},error,checkout-service,a",
+        f"{TS1},error,checkout-service,a",
+        f"{TS1},error,checkout-service,a",
+        f"{TS1},warn,cart-api,b",
+        f"{TS1},warn,cart-api,b",
+        f"{TS1},info,cart-api,c",
+    )
+    assert_ok(result)
+    rows = read_rows(dst)
+    assert rows == [
+        OUTPUT_HEADER,
+        ["error", "checkout-service", "a", "3", TS1, TS1],
+        ["warn", "cart-api", "b", "2", TS1, TS1],
+    ]
+
+
+def test_min_count_applied_after_normalisation(tmp_path):
+    """Filter (--min-count) runs after grouping: two raw rows that differ only in level case
+    and whitespace form one group of count 2, which is kept at N=2; a single distinct row is dropped."""
+    result, dst = run_min(
+        tmp_path,
+        "2",
+        f"{TS1},ERROR,checkout-service,boom",
+        f"{TS1},  error ,checkout-service,boom",
+        f"{TS1},info,cart-api,solo",
+    )
+    assert_ok(result)
+    assert read_rows(dst) == [
+        OUTPUT_HEADER,
+        ["error", "checkout-service", "boom", "2", TS1, TS1],
+    ]
+
+
+def test_min_count_larger_than_every_count_gives_header_only_exit_0(tmp_path):
+    """Filter (--min-count): if every group is filtered out, output is the header only; exit 0."""
+    result, dst = run_min(tmp_path, "1000", *MIXED_LINES)
+    assert_ok(result)
+    assert read_rows(dst) == [OUTPUT_HEADER]
+
+
+def test_min_count_does_not_change_warnings(tmp_path):
+    """Filter (--min-count): warnings are computed on all input rows, so a malformed-timestamp
+    row and a short row in filtered-out groups still produce the same stderr as the run without
+    the flag, with one warning each."""
+    lines = [
+        f"{TS1},error,checkout-service,boom",
+        "yesterday,warn,cart-api,rare",
+        f"{TS1},warn,cart-api",
+    ]
+    baseline, _ = run_on(tmp_path, *lines)
+    filtered, dst = run_min(tmp_path, "2", *lines)
+    assert_ok(baseline)
+    assert_ok(filtered)
+    assert filtered.stderr == baseline.stderr
+    assert read_rows(dst) == [OUTPUT_HEADER]
+    warnings = stderr_lines(filtered)
+    assert len(warnings) == 2, filtered.stderr
+    assert any("malformed" in w and w.split()[1] == "1" for w in warnings)
+    assert any("skipped" in w and w.split()[1] == "1" for w in warnings)
+
+
+def test_min_count_flag_position_independent(tmp_path):
+    """CLI: --min-count may come before or after the two positional arguments; both give
+    byte-identical output."""
+    src = make_input(tmp_path, *MIXED_LINES)
+    before = tmp_path / "before.csv"
+    after = tmp_path / "after.csv"
+    assert_ok(run_cli("--min-count", "2", src, before))
+    assert_ok(run_cli(src, after, "--min-count", "2"))
+    assert before.read_bytes() == after.read_bytes()
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "1.5", "abc", "", "+2", "1e2"])
+def test_min_count_invalid_value_exits_2_and_writes_nothing(tmp_path, bad):
+    """CLI: --min-count N must be an integer >= 1. N < 1, a non-integer or an empty value is
+    bad usage: error on stderr, exit 2, and no output written (a pre-existing output file keeps
+    its bytes)."""
+    src = make_input(tmp_path, f"{TS1},error,checkout-service,boom")
+    dst = tmp_path / "out.csv"
+    dst.write_text("keep me\n", encoding="utf-8")
+    result = run_cli("--min-count", bad, src, dst)
+    assert result.returncode == 2
+    assert result.stderr.strip() != ""
+    assert dst.read_text(encoding="utf-8") == "keep me\n"
+
+
+def test_min_count_without_value_exits_2(tmp_path):
+    """CLI: --min-count with no value is bad usage, exit 2."""
+    src = make_input(tmp_path, f"{TS1},error,checkout-service,boom")
+    dst = tmp_path / "out.csv"
+    result = run_cli(src, dst, "--min-count")
+    assert result.returncode == 2
+    assert not dst.exists()
