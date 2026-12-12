@@ -72,9 +72,3 @@ are one group.
 
 ## Signed off
 Dmitry Stoyanov, 12.12.2026
-
-## Implementation notes
-- Written by the tutor in write mode from this draft spec (not signed off at the time), then run once on `data/sample_events.csv`; `data/summary.csv` matches the spec by hand-check, counts add up (8 kept rows + 1 skipped = 9 data rows).
-- Decision: the spec does not say what to do with a UTF-8 BOM. The code reads with `utf-8-sig`, so an Excel-exported file still finds the `timestamp` header. Add this to the spec if you agree.
-- Gaps the spec left open, filled by the code (confirm or change): a blank line counts as a row with fewer fields (skipped, warned); a non-UTF-8 file exits 2; a failure writing the output file exits 1; header names are matched exactly (no trimming).
-- Surprise to check: the `warn` group has an empty `first_seen`/`last_seen` because its only timestamp is malformed; the short row (`WARN,identity-service` without message) was skipped, not counted.
