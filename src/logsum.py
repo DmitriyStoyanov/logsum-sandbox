@@ -7,7 +7,7 @@ import argparse
 import csv
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 REQUIRED = ("timestamp", "level", "service", "message")
 OUT_HEADER = ["level", "service", "message", "count", "first_seen", "last_seen"]
@@ -27,7 +27,7 @@ def parse_ts(value):
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -128,6 +128,6 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # spec: exit 1 for any unexpected error
+    except Exception as exc:  # noqa: BLE001  spec: exit 1 for any unexpected error
         print(f"unexpected error: {exc}", file=sys.stderr)
         sys.exit(1)
