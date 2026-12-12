@@ -1,0 +1,18 @@
+timestamp,level,service,message,trace_id
+2026-12-01T10:00:00Z,INFO,checkout-service,order 1001 placed,t-0001
+2026-12-01T10:00:05Z,INFO,checkout-service,order 1002 placed,t-0002
+2026-12-01T10:00:09Z,error,checkout-service,payment gateway timeout,t-0003
+2026-12-01T10:00:11Z, ERROR ,checkout-service,payment gateway timeout,t-0004
+2026-12-01T10:01:00+00:00,INFO,cart-api,item added,t-0005
+2026-12-01T10:01:02+00:00,INFO,cart-api,item added,t-0006
+2026-12-01T10:01:04+00:00,INFO,cart-api,item added,t-0007
+2026-12-01T10:02:30Z,warn,cart-api,cache   miss   on item lookup,t-0008
+2026-12-01T10:02:31Z,warn,cart-api,cache miss on item lookup,t-0009
+2026-12-01T10:03:00Z,INFO,identity-service,token issued,t-0010
+2026-12-01T10:03:01Z,INFO,identity-service,token issued,t-0011
+2026-12-01T10:03:02Z,INFO,identity-service,token refreshed,t-0012
+2026-12-01T10:04:00Z,warn,inventory-api,stock level low for sku A-17,t-0013
+2026-12-01T10:04:10Z,warn,inventory-api,stock level low for sku A-18,t-0014
+not-a-time,error,inventory-api,stock sync failed,t-0015
+2026-12-01T10:05:00Z,,inventory-api,stock sync ok,t-0016
+2026-12-01T10:05:30Z,INFO,Cart-API,item added,t-0017
