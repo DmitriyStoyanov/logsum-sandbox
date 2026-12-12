@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = os.path.join(os.path.expanduser("~"), "git", "logsum-sandbox")
+REPO = str(Path(__file__).resolve().parent.parent)
 INPUT_HEADER = "timestamp,level,service,message"
 OUTPUT_HEADER = ["level", "service", "message", "count", "first_seen", "last_seen"]
 TS1 = "2026-12-01T10:00:00Z"

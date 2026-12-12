@@ -1,6 +1,7 @@
 # CI notes — K 5.W.5 (local fallback)
 
-Status: DRAFT (write mode). Not a GitHub run: this sandbox has no remote and no `gh`, so there is
+Status: DRAFT (write mode). Sections 'Local run' below were first written before any GitHub run;
+see 'Real CI run' at the end for what GitHub actually did. Original note: not a GitHub run: this sandbox has no remote and no `gh`, so there is
 no PR and no CI link. The workflow file is written but has never executed on GitHub Actions.
 The red-then-green recovery below was run locally with the exact commands the workflow uses
 (kata fallback, `modules/500-eng/500-wide-katas.md`, K 5.W.5 "Tools, cost, and access").
@@ -50,3 +51,17 @@ Workflow itself was not the problem. The tests were green, so no behaviour bug: 
 - 3.11 vs 3.12: only checked on 3.12.
 - Fixes were chosen by the tutor; the diff is not yet reviewed by you.
 - `.codemie/` is untracked noise in the sandbox; not touched.
+
+## Real CI run (PR #1, github.com/DmitriyStoyanov/logsum-sandbox/pull/1)
+
+- Runs 48991995644 (push) and 48992103496 (pull_request): both FAILED.
+- `ruff check .` -> "All checks passed!" (lint fix from the local run held).
+- `pytest -v` -> 31 failed, all `FileNotFoundError: '/home/runner/git/logsum-sandbox'`.
+- Diagnosis: TEST bug, not code, not workflow. `tests/test_logsum.py:17` hardcoded
+  `REPO = ~/git/logsum-sandbox`, so every subprocess call used a cwd that exists only on the author's machine.
+- Why the local "green" was a false green: the checkout lived at exactly that path. The fresh-subagent
+  test writer (K 5.W.4) never ran anywhere else, and I did not either. The server-side gate caught what
+  the local one could not - the point of this kata.
+- Fix (test side only): `REPO = str(Path(__file__).resolve().parent.parent)`. Verified: ruff clean, 31 passed
+  in a copy at another path with `HOME=/nonexistent`. NOT yet pushed - waiting for the learner.
+- Still open: green run on GitHub after the push; ruff unpinned; Python 3.11 vs local 3.12.
