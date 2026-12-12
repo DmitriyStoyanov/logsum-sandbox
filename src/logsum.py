@@ -1,11 +1,12 @@
 """logsum: collapse an events.csv log export into one counted row per event group.
 
 Implements spec.md. Python standard library only.
-Usage: python -m src.logsum INPUT.csv OUTPUT.csv
+Usage: python -m src.logsum [--min-count N] INPUT.csv OUTPUT.csv
 """
 import argparse
 import csv
 import os
+import re
 import sys
 from datetime import UTC, datetime
 
@@ -15,6 +16,13 @@ OUT_HEADER = ["level", "service", "message", "count", "first_seen", "last_seen"]
 
 class BadInput(Exception):
     """Bad usage or bad input: exit code 2."""
+
+
+def positive_int(value):
+    """argparse type for --min-count: a plain integer >= 1. Regex, not int(), so '+2' and ' 2' are rejected."""
+    if not re.fullmatch(r"[0-9]+", value) or int(value) < 1:
+        raise argparse.ArgumentTypeError("must be an integer >= 1")
+    return int(value)
 
 
 def parse_ts(value):
@@ -106,6 +114,8 @@ def main(argv=None):
         prog="python -m src.logsum",
         description="Collapse an events.csv into one counted row per event group.",
     )
+    parser.add_argument("--min-count", type=positive_int, metavar="N", default=None,
+                        help="only output groups with count >= N (integer >= 1)")
     parser.add_argument("input", metavar="INPUT.csv")
     parser.add_argument("output", metavar="OUTPUT.csv")
     args = parser.parse_args(argv)  # bad usage -> argparse exits 2, --help exits 0
@@ -123,6 +133,9 @@ def main(argv=None):
               "(counted, ignored for first_seen/last_seen)", file=sys.stderr)
     if skipped:
         print(f"warning: {skipped} row(s) skipped: fewer fields than the header", file=sys.stderr)
+
+    if args.min_count is not None:  # applied after grouping; warnings above already cover all rows
+        rows = [r for r in rows if r[3] >= args.min_count]
 
     # count desc, then level, service, message ascending
     rows.sort(key=lambda r: (-r[3], r[0], r[1], r[2]))

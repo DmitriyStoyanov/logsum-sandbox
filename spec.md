@@ -52,8 +52,14 @@ are one group.
 | Quoted fields, embedded commas or newlines | Handled by Python `csv`; output quoted by the same module. |
 
 ## CLI
-`python -m src.logsum INPUT.csv OUTPUT.csv`
-- Exactly two positional arguments; `-h/--help` prints usage and exits 0. No other flags.
+`python -m src.logsum [--min-count N] INPUT.csv OUTPUT.csv`
+- Exactly two positional arguments; `-h/--help` prints usage and exits 0.
+- Flags: `-h/--help` and optional `--min-count N`. No other flags.
+- `--min-count N`: N must be an integer >= 1. Without the flag, all groups are output. With the flag, only
+  groups with `count >= N` are written. The filter runs after grouping; the `count` column is unchanged.
+  If no group passes, the output is the header only and exit is 0. N < 1, a non-integer, or a missing
+  value gives an error on stderr, exit 2, and no output is written. Warnings are still computed on all
+  input rows.
 - Exit codes: `0` success (warnings allowed), `2` bad usage or bad input (see Edge cases), `1` any
   unexpected error.
 - Python 3.11 standard library only (`csv`, `argparse`, `datetime`).
@@ -61,7 +67,7 @@ are one group.
 ## Out of scope
 - Live tailing, stdin/stdout streaming, multi-file merge, concurrent writes to one output.
 - Masking numbers, IDs or timestamps inside `message`; fuzzy or similarity grouping.
-- Filtering, time windows, top-N, other output formats, non-UTF-8 input.
+- Filtering other than `--min-count`, time windows, top-N, other output formats, non-UTF-8 input.
 - Any third-party library, any real or production log data.
 
 ## Signed off
