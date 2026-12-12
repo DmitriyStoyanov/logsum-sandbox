@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dev tools (versions pinned inline)
+        run: python -m pip install "ruff==0.17.7" "pytest==9.2.0"
+
+      - name: Lint
+        run: ruff check --no-cache .
+
+      - name: Test
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: pytest -q -p no:cacheprovider
+
+      - name: Smoke run on synthetic sample
+        run: |
+          python -m src.logsum data/sample_events.csv "$RUNNER_TEMP/sample_out.csv"
+          test "$(head -n 1 "$RUNNER_TEMP/sample_out.csv")" = "level,service,message,count,first_seen,last_seen"
