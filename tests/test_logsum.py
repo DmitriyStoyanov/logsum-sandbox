@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = os.path.join(os.path.expanduser("~"), "git", "logsum-sandbox")
+REPO = str(Path(__file__).resolve().parent.parent)
 INPUT_HEADER = "timestamp,level,service,message"
 OUTPUT_HEADER = ["level", "service", "message", "count", "first_seen", "last_seen"]
 TS1 = "2026-12-01T10:00:00Z"
@@ -25,6 +25,7 @@ def run_cli(*args):
     """Invoke the CLI exactly as the spec describes, from the sandbox root."""
     return subprocess.run(
         [sys.executable, "-m", "src.logsum", *[str(a) for a in args]],
+        check=False,
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -389,9 +390,9 @@ def test_quoted_fields_with_commas_newlines_and_quotes(tmp_path):
         tmp_path,
         f'{TS1},error,checkout-service,"disk full, retrying',
         'node 3"',
-        f'2026-12-01T10:05:00Z,error,checkout-service,"disk full, retrying',
+        '2026-12-01T10:05:00Z,error,checkout-service,"disk full, retrying',
         'node 3"',
-        f'2026-12-01T10:06:00Z,warn,cart-api,"say ""hi"""',
+        '2026-12-01T10:06:00Z,warn,cart-api,"say ""hi"""',
     )
     assert_ok(result)
     rows = read_rows(dst)

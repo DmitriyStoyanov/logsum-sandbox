@@ -7,7 +7,7 @@ import argparse
 import csv
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 REQUIRED = ("timestamp", "level", "service", "message")
 OUT_HEADER = ["level", "service", "message", "count", "first_seen", "last_seen"]
@@ -27,7 +27,7 @@ def parse_ts(value):
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -39,25 +39,42 @@ def norm_message(value):
     return " ".join(value.split())
 
 
+def read_header(reader, path):
+    """Validate the header row; return (column index by name, header width)."""
+    header = next(reader, None)
+    if header is None:
+        raise BadInput(f"input file has no header: {path}")
+    missing = [c for c in REQUIRED if c not in header]
+    if missing:
+        raise BadInput("header is missing required column(s): " + ", ".join(missing))
+    return {name: header.index(name) for name in REQUIRED}, len(header)
+
+
+def add_to_group(groups, key, raw_ts):
+    """Count one row in its group; return True if its timestamp was valid."""
+    g = groups.setdefault(key, [0, None, "", None, ""])  # [count, first_dt, first_raw, last_dt, last_raw]
+    g[0] += 1
+    dt = parse_ts(raw_ts)
+    if dt is None:
+        return False
+    if g[1] is None or dt < g[1]:
+        g[1], g[2] = dt, raw_ts
+    if g[3] is None or dt > g[3]:
+        g[3], g[4] = dt, raw_ts
+    return True
+
+
 def summarise(path):
     """Read INPUT and return (rows, bad_ts, skipped). rows = output rows, unsorted."""
+    groups = {}
+    bad_ts = skipped = 0
     try:
         if os.path.getsize(path) == 0:
             raise BadInput(f"input file is empty (zero bytes): {path}")
         # utf-8-sig tolerates a BOM so the first header name still matches.
         with open(path, newline="", encoding="utf-8-sig") as fh:
             reader = csv.reader(fh)
-            header = next(reader, None)
-            if header is None:
-                raise BadInput(f"input file has no header: {path}")
-            missing = [c for c in REQUIRED if c not in header]
-            if missing:
-                raise BadInput("header is missing required column(s): " + ", ".join(missing))
-            idx = {name: header.index(name) for name in REQUIRED}
-            width = len(header)
-
-            groups = {}  # key -> [count, first_dt, first_raw, last_dt, last_raw]
-            bad_ts = skipped = 0
+            idx, width = read_header(reader, path)
             for row in reader:
                 if len(row) < width:
                     skipped += 1
@@ -67,17 +84,8 @@ def summarise(path):
                     row[idx["service"]].strip(),
                     norm_message(row[idx["message"]]),
                 )
-                g = groups.setdefault(key, [0, None, "", None, ""])
-                g[0] += 1
-                raw = row[idx["timestamp"]]
-                dt = parse_ts(raw)
-                if dt is None:
+                if not add_to_group(groups, key, row[idx["timestamp"]]):
                     bad_ts += 1
-                    continue
-                if g[1] is None or dt < g[1]:
-                    g[1], g[2] = dt, raw
-                if g[3] is None or dt > g[3]:
-                    g[3], g[4] = dt, raw
     except (OSError, UnicodeDecodeError) as exc:
         raise BadInput(f"cannot read input {path}: {exc}") from exc
     except csv.Error as exc:
@@ -128,6 +136,6 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # spec: exit 1 for any unexpected error
+    except Exception as exc:  # noqa: BLE001  spec: exit 1 for any unexpected error
         print(f"unexpected error: {exc}", file=sys.stderr)
         sys.exit(1)
