@@ -41,14 +41,14 @@ def test_min_count_no_group_passes_gives_header_only_exit_zero(make_input, out_p
 
 
 def test_warnings_still_computed_on_all_rows_when_filtered(make_input, out_path):
-    body = BODY + "bad-time,error,cart-api,boom\nshort,row\n"
+    # "rare" is a count-1 group with a malformed timestamp; the filter drops it, but its warning must still fire.
+    body = BODY + "bad-time,error,cart-api,rare\nshort,row\n"
     r = run_cli("--min-count", "2", make_input(body), out_path)
     assert r.returncode == 0
     stderr = r.stderr
     assert "timestamp" in stderr and "1" in stderr
-    assert "skipped" in stderr.lower() or "fewer" in stderr.lower() or "short" in stderr.lower()
-    # The filtered-out "boom" group is absent from the output.
-    assert all(row[2] != "boom" for row in read_rows(out_path)[1:])
+    assert "skipped" in stderr.lower()
+    assert all(row[2] != "rare" for row in read_rows(out_path)[1:])
 
 
 def test_rows_sorted_by_count_desc_then_level_service_message_asc(make_input, out_path):
