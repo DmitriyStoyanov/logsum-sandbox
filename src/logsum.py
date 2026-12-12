@@ -48,11 +48,10 @@ def normalise_message(raw):
     return " ".join(raw.split())
 
 
-def summarise(input_path, min_count):
-    """Read INPUT and return the output rows, sorted. Emits stderr warnings. Raises BadInput."""
-    groups = {}
+def read_records(input_path):
+    """I/O only: return (records, skipped). Each record is (raw_level, raw_service, raw_message, raw_ts)."""
+    records = []
     skipped = 0
-    malformed = 0
     try:
         with open(input_path, encoding="utf-8-sig", newline="") as fh:
             reader = csv.reader(fh)
@@ -72,34 +71,40 @@ def summarise(input_path, min_count):
                 if len(row) < width:
                     skipped += 1
                     continue
-                key = (
-                    normalise_level(row[index["level"]]),
-                    normalise_service(row[index["service"]]),
-                    normalise_message(row[index["message"]]),
+                records.append(
+                    (
+                        row[index["level"]],
+                        row[index["service"]],
+                        row[index["message"]],
+                        row[index["timestamp"]],
+                    )
                 )
-                group = groups.setdefault(key, {"count": 0, "first": None, "last": None})
-                group["count"] += 1
-                raw_ts = row[index["timestamp"]]
-                instant = parse_instant(raw_ts)
-                if instant is None:
-                    malformed += 1
-                    continue
-                if group["first"] is None or instant < group["first"][0]:
-                    group["first"] = (instant, raw_ts)
-                if group["last"] is None or instant > group["last"][0]:
-                    group["last"] = (instant, raw_ts)
     except UnicodeDecodeError as exc:
         raise BadInput(f"input is not valid UTF-8: {exc}") from None
+    return records, skipped
 
-    if skipped:
-        print(f"logsum: warning: skipped {skipped} row(s) with fewer fields than the header", file=sys.stderr)
-    if malformed:
-        print(
-            f"logsum: warning: {malformed} row(s) with malformed or empty timestamp "
-            "counted but ignored for first_seen/last_seen",
-            file=sys.stderr,
-        )
 
+def aggregate(records):
+    """Pure: group records by normalised key. Return (groups, malformed_timestamp_count)."""
+    groups = {}
+    malformed = 0
+    for raw_level, raw_service, raw_message, raw_ts in records:
+        key = (normalise_level(raw_level), normalise_service(raw_service), normalise_message(raw_message))
+        group = groups.setdefault(key, {"count": 0, "first": None, "last": None})
+        group["count"] += 1
+        instant = parse_instant(raw_ts)
+        if instant is None:
+            malformed += 1
+            continue
+        if group["first"] is None or instant < group["first"][0]:
+            group["first"] = (instant, raw_ts)
+        if group["last"] is None or instant > group["last"][0]:
+            group["last"] = (instant, raw_ts)
+    return groups, malformed
+
+
+def build_rows(groups, min_count):
+    """Pure: apply the --min-count filter and return output rows in the spec's sort order."""
     keyed_rows = []
     for (level, service, message), group in groups.items():
         if min_count is not None and group["count"] < min_count:
@@ -110,6 +115,21 @@ def summarise(input_path, min_count):
         keyed_rows.append(((-group["count"], level, service, message), out_row))
     keyed_rows.sort(key=lambda item: item[0])
     return [out_row for _, out_row in keyed_rows]
+
+
+def summarise(input_path, min_count):
+    """Read INPUT and return the output rows. Emits stderr warnings. Raises BadInput."""
+    records, skipped = read_records(input_path)
+    groups, malformed = aggregate(records)
+    if skipped:
+        print(f"logsum: warning: skipped {skipped} row(s) with fewer fields than the header", file=sys.stderr)
+    if malformed:
+        print(
+            f"logsum: warning: {malformed} row(s) with malformed or empty timestamp "
+            "counted but ignored for first_seen/last_seen",
+            file=sys.stderr,
+        )
+    return build_rows(groups, min_count)
 
 
 def write_output(output_path, rows):
